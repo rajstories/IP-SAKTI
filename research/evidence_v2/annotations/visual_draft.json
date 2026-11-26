@@ -1,8 +1,65 @@
 {
   "review_status": "draft",
-  "purpose": "Candidate source pages for independent visual/layout relevance review. These items are excluded from measured visual quality.",
   "cases": [
-    {"id":"V01","query":"Which page shows the table of applicant particulars for the 2025 certificate of origin application form?","page_id":"bd-amendment-2025:p4","review_status":"draft","reviewer_id":null},
-    {"id":"V02","query":"Which page contains the certificate of origin template with columns for the cultivated medicinal plant information?","page_id":"bd-amendment-2025:p5","review_status":"draft","reviewer_id":null}
+    {
+      "id": "V01",
+      "query": "Which page has three bordered tables stacked vertically, with four columns in the middle table and three columns in the bottom table?",
+      "page_id": "bd-amendment-2025:p4",
+      "image_sha256": "1cf34e245ba2c3e9808cbd4eb0b51dac353cc623f8caad3d1ee73d8936ad6cd8",
+      "author_id": "codex-draft",
+      "review_status": "draft",
+      "reviewer_id": null,
+      "visual_only": null,
+      "review_note": null,
+      "author_observation": "Three separate ruled grids, with distinct column counts."
+    },
+    {
+      "id": "V02",
+      "query": "Which page begins with a form table whose row numbers already start above one and has a separate three-column table below a centered title farther down?",
+      "page_id": "bd-amendment-2025:p5",
+      "image_sha256": "8a0df123ac5d89b152599d32f810d5a6eda453635f717f5291db92d502910329",
+      "author_id": "codex-draft",
+      "review_status": "draft",
+      "reviewer_id": null,
+      "visual_only": null,
+      "review_note": null,
+      "author_observation": "Form continuation starts at the top. A new title and grid appear farther down."
+    },
+    {
+      "id": "V03",
+      "query": "Which page has one tall three-column form grid above prose, with place and date on the left and the applicant signature aligned on the right near the bottom?",
+      "page_id": "abs-2025:p27",
+      "image_sha256": "4c098dd61e031204304924c4bb9dd98eb96cb4a828c5a88c627395f7b66ed011",
+      "author_id": "codex-draft",
+      "review_status": "draft",
+      "reviewer_id": null,
+      "visual_only": null,
+      "review_note": null,
+      "author_observation": "The grid and left/right signature placement are visually observable."
+    },
+    {
+      "id": "V04",
+      "query": "Which page has blue numbered section headings and a bordered legal table with only its header and first data row visible at the bottom?",
+      "page_id": "ayush-guidelines:p5",
+      "image_sha256": "0745ffdbe4102c91968b9d18850c2d0811e8035d08e1e1ef46730cb9226d189a",
+      "author_id": "codex-draft",
+      "review_status": "draft",
+      "reviewer_id": null,
+      "visual_only": null,
+      "review_note": null,
+      "author_observation": "Blue headings and the first table row at the bottom identify page layout."
+    },
+    {
+      "id": "V05",
+      "query": "Which page shows two bold numeric cells in the last row of a four-column table, with two short footnote lines immediately underneath the grid?",
+      "page_id": "ayush-guidelines:p18",
+      "image_sha256": "ea19f468ad5f687bfdfc226854b99ff897c95fb4a8f60103f30bc5455501b38a",
+      "author_id": "codex-draft",
+      "review_status": "draft",
+      "reviewer_id": null,
+      "visual_only": null,
+      "review_note": null,
+      "author_observation": "Bold cells, table position and footnote placement are image features."
+    }
   ]
 }

@@ -3,5 +3,5 @@
   "gemma": {"id":"google/embeddinggemma-2","revision":"c3f2237ce16fe33d1bb9dab8692c29c79865bdeb","license":"Gemma Terms of Use","dimension":768},
   "bge": {"id":"BAAI/bge-m3","revision":"5617a9f61b028005a4858fdac845db406aefb181","license":"mit","dimension":1024},
   "reranker": {"id":"Qwen/Qwen3-Reranker-0.6B","revision":"e61197ed45024b0ed8a2d74b80b4d909f1255473","license":"apache-2.0"},
-  "qwen35": {"id":"mlx-community/Qwen3.5-4B-MLX-4bit","base_model":"Qwen/Qwen3.5-4B","revision":null,"license":"apache-2.0","quantization":"4-bit, group size 64"}
+  "qwen35": {"id":"mlx-community/Qwen3.5-4B-MLX-4bit","base_model":"Qwen/Qwen3.5-4B","revision":"32f3e8ecf65426fc3306969496342d504bfa13f3","license":"apache-2.0","quantization":"4-bit, group size 64","weight_sha256":{"model.safetensors":"5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db"}}
 }

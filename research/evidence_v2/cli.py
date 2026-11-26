@@ -3,12 +3,14 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import resource
 import subprocess
 import sys
 import time
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,7 +21,8 @@ from research.engine import BM25, CONFIG, Engine, ROOT, digest, rank
 from .evidence import EvidenceCorpus, compact, form_ids, span_records
 from .generation import Qwen35, run_flan
 from .ingest import audit, render_pages
-from .neural import CheckpointUnavailable, NeuralEncoder, QwenReranker, cached_index, package_version, rrf, score_index
+from .neural import GEMMA_DOC, CheckpointUnavailable, NeuralEncoder, QwenReranker, cached_index, package_version, rrf, score_index
+from .visual import frozen_page_artifacts, page_set_hash, reviewed_cases
 
 PROJECT = ROOT.parent
 EXPERIMENTS = ROOT / "experiments"
@@ -75,16 +78,35 @@ def base_run(out, config, corpus_hash, benchmark_hash):
     return {row["case_id"]: row for row in result["traces"]}
 
 
-def score_row(case, hits, corpus, expected):
-    positions = [i for i, hit in enumerate(hits, 1)
-                 if case["documentId"] == hit["documentId"] and case["page"] == hit["page"]
-                 and compact(case["anchor"]) in compact(hit["text"])]
+def anchor_match(case, hit):
+    return (case["documentId"] == hit["documentId"] and case["page"] == hit["page"]
+            and compact(case["anchor"]) in compact(hit["text"]))
+
+
+def binary_ndcg(relevant_at_rank, known_relevant, k=5):
+    ideal = sum(1 / math.log2(i + 2) for i in range(min(k, known_relevant)))
+    return (sum(int(hit) / math.log2(i + 2) for i, hit in enumerate(relevant_at_rank[:k])) / ideal
+            if ideal else None)
+
+
+def literal(text):
+    return "".join(unicodedata.normalize("NFKC", text).split())
+
+
+def score_row(case, hits, corpus, expected, relevant_ids):
+    flags = [hit["id"] in relevant_ids for hit in hits]
+    positions = [i for i, relevant in enumerate(flags, 1) if relevant]
     first = positions[0] if positions else None
     expected_ids = {span.id for span in expected}
     return {
         "hit1": int(first is not None and first <= 1), "hit3": int(first is not None and first <= 3),
         "hit5": int(first is not None and first <= 5), "rr5": 1 / first if first is not None and first <= 5 else 0,
         "rr10": 1 / first if first is not None and first <= 10 else 0,
+        "ndcg5_known_anchor": binary_ndcg(flags, len(relevant_ids)),
+        "strict_clause_hit5": int(any(
+            hit["documentId"] == case["documentId"] and hit["page"] == case["page"]
+            and any(literal(span.text) in literal(hit["text"]) for span in expected)
+            for hit in hits[:5])) if expected else None,
         "anchor_candidate_hit": int(first is not None), "first_relevant_rank": first,
         "known_page_hit5": int(any(hit["documentId"] == case["documentId"] and hit["page"] == case["page"]
                                   for hit in hits[:5])),
@@ -110,46 +132,70 @@ def local_tokenizer():
 
 
 def run_visual(config, manifest, documents, out):
-    if not config.get("annotations"):
-        raise CheckpointUnavailable("No reviewed layout challenge annotations configured")
-    cases = read(config["annotations"])["cases"]
-    if not cases or any(c.get("review_status") != "reviewed" or not c.get("reviewer_id") for c in cases):
-        raise CheckpointUnavailable("Visual challenge cases require recorded independent review")
-    manifest["visual_annotation_hash"] = digest(cases)
-    image_mode = config["retriever"] != "gemma-page-text"
-    text_mode = config["retriever"] != "gemma-page-image"
-    started = time.perf_counter()
-    encoder = NeuralEncoder("gemma", HUB, vision=image_mode, device=config.get("device", "cpu"), batch_size=1)
-    manifest.update(model=encoder.meta, model_load_ms=(time.perf_counter() - started) * 1000)
-    started = time.perf_counter()
-    pages = list(render_pages(documents, ROOT / "raw", out / "pages", include_all=True))
-    page_meta = [{key: row[key] for key in ("id", "version", "page", "image_sha256", "render_scale")} for row in pages]
-    ids = [row["id"] for row in pages]
-    if any(case["page_id"] not in ids for case in cases):
-        raise ValueError("Visual label points outside the candidate page corpus")
-    indexes = [
-        cached_index(encoder, [row["text"] if role == "document" else row["image"] for row in pages],
-                     page_meta, out / "cache", role=role)
-        for role, enabled in (("document", text_mode), ("image", image_mode)) if enabled
-    ]
-    manifest["index_ms"] = (time.perf_counter() - started) * 1000
-    manifest["index_bytes"] = sum(path.stat().st_size for _, path, _ in indexes)
+    annotation_path = Path(config["annotations"]) if config.get("annotations") else None
+    if annotation_path is None:
+        raise CheckpointUnavailable("No independently reviewed visual annotations configured")
+    pages = frozen_page_artifacts(documents, Path(config.get("page_manifest", DEFAULT_OUT / "reports/page_images.json")),
+                                  Path(config.get("page_images", DEFAULT_OUT / "pages")))
+    cases = reviewed_cases(annotation_path, pages)
+    manifest.update(visual_annotation_hash=digest(cases), visual_page_set_hash=page_set_hash(pages),
+                    indexed_pages=len(pages))
+    mode = config["retriever"]
+    image_mode = mode == "gemma-page-image"
+    by_id = {row["id"]: row for row in pages}
+    bases = []
+    if mode == "gemma-page-fusion":
+        for run_id in ("E11", "E12I"):
+            upstream = base_run(out, {**config, "base": run_id}, manifest["corpus_hash"], manifest["benchmark_hash"])
+            upstream_manifest = read(out / "runs" / run_id / "run.json")["manifest"]
+            for key in ("visual_annotation_hash", "visual_page_set_hash"):
+                if upstream_manifest[key] != manifest[key]:
+                    raise ValueError(f"Visual fusion prerequisite has different {key}: {run_id}")
+            bases.append(upstream)
+        manifest["fusion_inputs"] = ["E11", "E12I"]
+        manifest["timing_scope"] = "Offline fusion only; component inference times use their own run traces."
+    else:
+        started = time.perf_counter()
+        encoder = NeuralEncoder("gemma", HUB, vision=image_mode, device=config.get("device", "cpu"),
+                                batch_size=1, max_tokens=8192)
+        manifest.update(model=encoder.meta, model_load_ms=(time.perf_counter() - started) * 1000)
+        started = time.perf_counter()
+        role = "image" if image_mode else "document"
+        values = [page["image" if image_mode else "text"] for page in pages]
+        if not image_mode and any(len(ids) > encoder.max_tokens for ids in
+                                  encoder.tokenizer([GEMMA_DOC + value for value in values])["input_ids"]):
+            raise ValueError("Frozen text page exceeds embedding context")
+        index, path, cache_hit = cached_index(encoder, values, manifest_visual_sources(pages),
+                                              out / "cache", role=role)
+        manifest.update(index_ms=(time.perf_counter() - started) * 1000, index_bytes=path.stat().st_size,
+                        index_cache=cache_hit)
+        encoder.encode(["Warm up the page encoder."], role="query")
     for case in cases:
         started = time.perf_counter()
-        query = encoder.encode([case["query"]], role="query")
-        scores = [index @ query[0] for index, _, _ in indexes]
-        orders = [[ids[i] for i in rank(vector)] for vector in scores]
-        if len(orders) > 1:
-            ordered = rrf(*(order[:50] for order in orders))
+        if bases:
+            rankings = [[item["id"] for item in base[case["id"]]["full_ranking"]] for base in bases]
+            if any(len(order) != len(by_id) or set(order) != by_id.keys() for order in rankings):
+                raise ValueError("Visual fusion prerequisites have incomplete rankings")
+            ordered = rrf(*rankings)
         else:
-            ordered = [(key, float(scores[0][ids.index(key)])) for key in orders[0]]
+            query = encoder.encode([case["query"]], role="query")
+            scores = index @ query[0]
+            ordered = [(pages[i]["id"], float(scores[i])) for i in rank(scores)]
         elapsed = (time.perf_counter() - started) * 1000
+        flags = [key == case["page_id"] for key, _ in ordered]
+        first = flags.index(True) + 1
         yield {"case_id": case["id"], "query": case["query"], "expected_page": case["page_id"],
-               "pages": [{**page_meta[ids.index(key)], "source_url": pages[ids.index(key)]["source_url"],
-                          "bounds_pdf_points": pages[ids.index(key)]["bounds_pdf_points"], "score": score}
+               "pages": [{**{k: v for k, v in by_id[key].items() if k not in {"text", "image"}}, "score": score}
                          for key, score in ordered[:config["candidate_k"]]],
-               "metrics": {"visual_page_hit5": int(case["page_id"] in dict(ordered[:5]))},
+               "full_ranking": [{"id": key, "score": score} for key, score in ordered],
+               "metrics": {"visual_page_hit1": int(first <= 1), "visual_page_hit3": int(first <= 3),
+                           "visual_page_hit5": int(first <= 5), "visual_page_mrr5": 1 / first if first <= 5 else 0,
+                           "visual_page_ndcg5": binary_ndcg(flags, 1)},
                "timings": {"retrieval_ms": elapsed, "total_ms": elapsed}}
+
+
+def manifest_visual_sources(pages):
+    return [{key: row[key] for key in ("id", "version", "page", "image_sha256", "render_scale")} for row in pages]
 
 
 def execute(config, manifest, documents, benchmark, out):
@@ -162,6 +208,8 @@ def execute(config, manifest, documents, benchmark, out):
         yield from run_visual(config, manifest, documents, out)
         return
     previous = base_run(out, config, manifest["corpus_hash"], manifest["benchmark_hash"]) if "base" in config else {}
+    if retriever in {"rrf", "reranker", "replay"}:
+        manifest["timing_scope"] = f"{retriever} stage with upstream retrieval replay; excludes upstream model time"
     loading = time.perf_counter()
     baseline = legacy_runtime(generator == "flan") if retriever in METHODS or generator == "flan" else None
     if baseline:
@@ -204,12 +252,15 @@ def execute(config, manifest, documents, benchmark, out):
     for case in benchmark["cases"]:
         started = time.perf_counter()
         question = case["query"]
-        hits, candidates = [], None
+        hits, candidates, full_ranking = [], None, None
         if retriever in METHODS:
             hits, _ = baseline.search(question, retriever, k)
         elif encoder:
             values = score_index(vectors, encoder.encode([question], role="query", sparse=sparse), sparse=sparse)
-            hits = [{**passages[i], "score": float(values[i])} for i in rank(values)[:k] if not sparse or values[i] > 0]
+            order = rank(values)
+            full_ranking = [{"id": passages[i]["id"], "score": float(values[i])} for i in order]
+            # Zero-overlap sparse items stay in the score trace but are not returned as evidence.
+            hits = [{**passages[i], "score": float(values[i])} for i in order[:k] if not sparse or values[i] > 0]
         elif retriever == "rrf":
             values = lexical.score(question)
             lexical_ids = [passages[i]["id"] for i in rank(values) if values[i] > 0][:k]
@@ -225,14 +276,21 @@ def execute(config, manifest, documents, benchmark, out):
         else:
             raise ValueError(f"Unknown retriever {retriever}")
         search_ms = (time.perf_counter() - started) * 1000
+        result = None
+        if generator:
+            result = (qwen.run(question, previous[case["id"]]["answer"]["actualPrompt"],
+                               [corpus.clauses[span["id"]] for span in previous[case["id"]]["delivered"]], corpus)
+                      if qwen else run_flan(baseline, corpus, question, hits[:5], config["packing"]))
+        pipeline_ms = (time.perf_counter() - started) * 1000
+        # Only the scorer touches gold labels, after retrieving and generating.
         expected = corpus.expected(case)
+        relevant_ids = {hit["id"] for hit in passages if anchor_match(case, hit)}
         row = {"case_id": case["id"], "query": question, "cohort": case["cohort"], "expected_anchor": case["anchor"],
                "expected_clauses": span_records(expected), "hits": hits, "fixed_candidates": candidates,
-               "metrics": score_row(case, hits, corpus, expected),
+               "full_ranking": full_ranking, "known_relevant_ids": sorted(relevant_ids),
+               "metrics": score_row(case, hits, corpus, expected, relevant_ids),
                "timings": {"retrieval_ms": search_ms} if not reranker else {"rerank_ms": search_ms}}
-        if generator:
-            result = (qwen.run(question, [corpus.clauses[span["id"]] for span in previous[case["id"]]["delivered"]], corpus)
-                      if qwen else run_flan(baseline, corpus, question, hits[:5], config["packing"]))
+        if result is not None:
             delivered = result.pop("delivered")
             row.update(result, delivered=span_records(delivered))
             expected_ids = {span.id for span in expected}
@@ -242,7 +300,7 @@ def execute(config, manifest, documents, benchmark, out):
             row["metrics"]["q22_raw_exact"] = (
                 int(form_ids(row["answer"]["text"]) == {QWEN_FORM}) if case["id"] == "Q22" else None)
             row["timings"].update(packing_ms=row.get("packing_ms"), generation_ms=row["answer"]["generationMs"])
-        row["timings"]["total_ms"] = (time.perf_counter() - started) * 1000
+        row["timings"]["total_ms"] = pipeline_ms
         yield row
 
 
@@ -290,12 +348,21 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     cmds = commands.add_parser("run")
     cmds.add_argument("config", type=Path)
+    cmds.add_argument("--visual-annotations", type=Path)
+    cmds.add_argument("--page-manifest", type=Path)
+    cmds.add_argument("--page-images", type=Path)
     commands.add_parser("audit")
     commands.add_parser("render")
     args = parser.parse_args()
     if args.command == "run":
         # Config files are JSON syntax, a strict subset of YAML.
-        return {"completed": 0, "not_run": 2, "failed": 1}[run(read(args.config), args.out)]
+        config = read(args.config)
+        overrides = {key: str(path.resolve()) for key, path in (
+            ("annotations", args.visual_annotations), ("page_manifest", args.page_manifest),
+            ("page_images", args.page_images)) if path is not None}
+        if overrides and not config.get("visual"):
+            parser.error("Visual inputs are only valid for E11, E12I, and E12.")
+        return {"completed": 0, "not_run": 2, "failed": 1}[run({**config, **overrides}, args.out)]
     documents = read(ROOT / "corpus-pages.json")
     if args.command == "audit":
         results = audit(documents, ROOT / "raw")

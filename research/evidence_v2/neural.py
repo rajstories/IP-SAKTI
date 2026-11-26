@@ -49,8 +49,16 @@ def checkpoint(key, hub):
     if key == "bge":
         weights.extend(path.glob("pytorch_model.bin"))
         weights.extend(path.glob("sparse_linear.pt"))
-    if not weights:
-        raise CheckpointUnavailable(f"No cached weights for {spec['id']}@{revision}")
+    if not (path / "config.json").is_file() or not weights:
+        raise CheckpointUnavailable(f"No complete local configuration/weights for {spec['id']}@{revision}")
+    for index in path.glob("*.safetensors.index.json"):
+        shards = set(json.loads(index.read_text())["weight_map"].values())
+        if not all((path / shard).is_file() for shard in shards):
+            raise CheckpointUnavailable(f"Missing weight shard(s) for {spec['id']}@{revision}")
+    if key == "bge" and (not (path / "sparse_linear.pt").is_file()
+                         or not (path / "colbert_linear.pt").is_file()
+                         or not any(weight.name != "sparse_linear.pt" for weight in weights)):
+        raise CheckpointUnavailable(f"BGE-M3 encoder or head weights missing at {path}")
     resolved = {**spec, "revision": revision}
     if key == "qwen35":
         from hashlib import file_digest
@@ -58,6 +66,8 @@ def checkpoint(key, hub):
         for weight in sorted(weights):
             with weight.open("rb") as stream:
                 hashes[weight.name] = file_digest(stream, "sha256").hexdigest()
+        if revision == spec["revision"] and hashes != spec["weight_sha256"]:
+            raise CheckpointUnavailable(f"Qwen3.5 weights do not match the pinned publisher digest at {path}")
         resolved["weight_sha256"] = hashes
     return path, resolved
 
@@ -224,7 +234,7 @@ class QwenReranker:
             inputs = self.tokenizer.pad({"input_ids": [self.prefix + ids + self.suffix for ids in body]},
                                         padding=True, return_tensors="pt").to(self.device)
             with torch.inference_mode():
-                logits = self.model(**inputs, use_cache=False).logits[:, -1, self.labels].float()
+                logits = self.model(**inputs, use_cache=False, logits_to_keep=1).logits[:, -1, self.labels].float()
                 output.extend(logits.softmax(dim=-1)[:, 1].cpu().tolist())
         if not np.isfinite(output).all():
             raise ValueError("Non-finite reranker score")

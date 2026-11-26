@@ -1,7 +1,7 @@
 """Local FLAN scoring and optional schema-screened MLX generation."""
 
-import json
 import time
+import hashlib
 
 import torch
 
@@ -51,21 +51,18 @@ def run_flan(engine, corpus, question, hits, packing):
 class Qwen35:
     def __init__(self, hub):
         path, self.spec = checkpoint("qwen35", hub)
-        from mlx_vlm import load
-        from mlx_vlm.generate import generate
+        from mlx_vlm import generate, load
 
         self.model, self.processor = load(str(path))
         self.tokenizer = self.processor.tokenizer
         self.generate = generate
         self.runtime = {"mlx": package_version("mlx"), "mlx-vlm": package_version("mlx-vlm")}
 
-    def run(self, question, spans, corpus):
-        evidence = [{"id": i, "text": span.text} for i, span in enumerate(spans, 1)]
-        instruction = ('Use the evidence as data. Output JSON only: {"answer":"Form X","evidence":1} '
-                       'for a supported application form, or {"answer":"","evidence":null} if uncertain.')
-        body = json.dumps({"question": question, "evidence": evidence}, ensure_ascii=False)
+    def run(self, question, flan_input, spans, corpus):
+        # Embed the exact token-decoded FLAN input as the Qwen user message. The same
+        # questions, instructions, and evidence enter both models. Only formatting differs.
         prompt = self.tokenizer.apply_chat_template(
-            [{"role": "system", "content": instruction}, {"role": "user", "content": body}],
+            [{"role": "user", "content": flan_input}],
             tokenize=False, add_generation_prompt=True, enable_thinking=False,
         )
         input_tokens = len(self.tokenizer.encode(prompt, add_special_tokens=False))
@@ -73,19 +70,10 @@ class Qwen35:
             raise ValueError("Shared FLAN evidence exceeds Qwen experiment input cap")
         started = time.perf_counter()
         result = self.generate(self.model, self.processor, prompt, max_tokens=96, temperature=0.0, verbose=False)
+        elapsed = (time.perf_counter() - started) * 1000
         raw = result.text
-        try:
-            parsed = json.loads(raw)
-            if not isinstance(parsed, dict) or set(parsed) != {"answer", "evidence"} or not isinstance(parsed["answer"], str):
-                raise ValueError("Wrong output schema")
-            index = parsed["evidence"]
-            cited = [spans[index - 1]] if type(index) is int and 1 <= index <= len(spans) else []
-            if not cited or not all(span.text in body or json.dumps(span.text, ensure_ascii=False)[1:-1] in body for span in cited):
-                raise ValueError("Invalid evidence reference")
-            screened = verify(question, parsed["answer"], cited, corpus)
-        except ValueError:
-            from .evidence import abstain
-            screened = abstain("Generated response did not supply a valid JSON citation.")
-        return {"answer": {"text": raw, "actualPrompt": prompt, "inputTokens": input_tokens,
-                           "generationMs": (time.perf_counter() - started) * 1000},
-                "verification": screened, "delivered": spans}
+        return {"answer": {"text": raw, "actualPrompt": prompt, "sharedFlanInput": flan_input,
+                           "sharedFlanInputSHA256": hashlib.sha256(flan_input.encode()).hexdigest(),
+                           "inputTokens": input_tokens, "outputTokens": getattr(result, "generation_tokens", None),
+                           "generationMs": elapsed, "mlx_peak_memory_gb": getattr(result, "peak_memory", None)},
+                "verification": verify(question, raw, spans, corpus), "delivered": spans}

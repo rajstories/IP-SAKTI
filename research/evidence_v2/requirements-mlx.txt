@@ -1,0 +1,5 @@
+# Apple arm64 only. Keep the MLX backend out of the frozen baseline environment.
+mlx-vlm==0.8.1
+torch==2.12.1
+numpy==2.4.6
+pypdf==6.16.2
