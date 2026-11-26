@@ -11,3 +11,9 @@ __pycache__/
 
 
 outputs-neural/
+outputs/
+team-evidence/
+.venv/
+.venv-*/
+.env
+.env.*

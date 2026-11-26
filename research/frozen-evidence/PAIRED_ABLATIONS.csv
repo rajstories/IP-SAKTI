@@ -1,0 +1,13 @@
+before,after,comparison,metric,n,before_mean,after_mean,delta,improved,degraded,unchanged,ci95_low,ci95_high,bootstrap_draws,seed
+E00,P00,BM25,hit5,40,0.875,0.875,0.0,0,0,40,0.0,0.0,10000,681
+E00,P00,BM25,rr5,40,0.66125,0.66125,0.0,0,0,40,0.0,0.0,10000,681
+E00,P00,BM25,complete_clause_delivered,40,0.275,0.7,0.425,17,0,23,0.275,0.575,10000,681
+E00,P00,BM25,cited_answer,40,0.0,0.025,0.025,1,0,39,0.0,0.075,10000,681
+E01,P01,MiniLM,hit5,40,0.675,0.675,0.0,0,0,40,0.0,0.0,10000,681
+E01,P01,MiniLM,rr5,40,0.4820833333333333,0.4820833333333333,0.0,0,0,40,0.0,0.0,10000,681
+E01,P01,MiniLM,complete_clause_delivered,40,0.2,0.6,0.4,16,0,24,0.25,0.55,10000,681
+E01,P01,MiniLM,cited_answer,40,0.0,0.025,0.025,1,0,39,0.0,0.075,10000,681
+E02,P02,Hybrid RRF,hit5,40,0.9,0.9,0.0,0,0,40,0.0,0.0,10000,681
+E02,P02,Hybrid RRF,rr5,40,0.62375,0.62375,0.0,0,0,40,0.0,0.0,10000,681
+E02,P02,Hybrid RRF,complete_clause_delivered,40,0.225,0.75,0.525,21,0,19,0.375,0.675,10000,681
+E02,P02,Hybrid RRF,cited_answer,40,0.0,0.025,0.025,1,0,39,0.0,0.075,10000,681

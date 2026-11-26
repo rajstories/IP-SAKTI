@@ -1,0 +1,23 @@
+{
+  "bm25": {
+    "queries": 40,
+    "hit5_count": 35,
+    "mrr5": 0.66125,
+    "same_rankings": 40,
+    "same_output": 40
+  },
+  "dense": {
+    "queries": 40,
+    "hit5_count": 27,
+    "mrr5": 0.48208333333333336,
+    "same_rankings": 40,
+    "same_output": 40
+  },
+  "hybrid": {
+    "queries": 40,
+    "hit5_count": 36,
+    "mrr5": 0.62375,
+    "same_rankings": 40,
+    "same_output": 40
+  }
+}
