@@ -1,6 +1,9 @@
 claim,source,command,artifact,revision,state
 Legacy corpus and scores,research/corpus-pages.json,python research/evaluate.py,outputs/baseline/reproduced.json,cbfc448,verified
-Five PDF hashes,research/raw,python -m research.evidence_v2.cli audit,outputs/reports/source_audit.json,working-tree,planned
-Q22 promoted whole clause,research/benchmark.json,python -m research.evidence_v2.cli run,outputs/runs,working-tree,planned
-Modern neural ranking,official linked weights,python -m research.evidence_v2.cli run,outputs/runs,working-tree,planned
-Expert answer correctness,reviewed independent labels,,,working-tree,blocked
+All historical rankings and raw answers reproduced,research/results/latest.json,python -m research.reporting.forensics,outputs/reports/LEGACY_REPRODUCTION.json,cbfc448,verified
+Five PDF hashes and 82 frozen page texts,research/raw,python -m research.evidence_v2.cli audit,outputs/reports/source_audit.json,6f196d8,verified
+Q22 complete application clause and Form 11A,research/benchmark.json,python -m research.reporting.forensics,outputs/reports/Q22_TRACE.json,6f196d8,verified
+Matched clause delivery across 40 cases,research/experiments,python -m research.reporting.compare,outputs/reports/PAIRED_ABLATIONS.csv,6f196d8,verified
+Modern neural model quality,official linked weights,python -m research.evidence_v2.matrix --profile full,outputs/reports/EXPERIMENT_STATUS.csv,6f196d8,blocked
+Visual model quality,research/evidence_v2/annotations/visual_draft.json,python -m research.evidence_v2.matrix --profile multimodal,outputs/reports/EXPERIMENT_STATUS.csv,6f196d8,blocked
+Expert answer correctness,reviewed independent labels,,,6f196d8,blocked

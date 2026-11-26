@@ -41,3 +41,7 @@ npm run build
 ## Deploy on Vercel
 
 Import the repository with its root directory left at the repository root. The committed `vercel.json` installs and builds the Vite app from `prototype/` and publishes `prototype/dist`.
+
+## Source-anchored neural retrieval research
+
+The experimental track is documented in [the implementation summary](docs/IMPLEMENTATION_SUMMARY.md) and [the reproduction guide](docs/08_reproducibility.md). It retains the original research command and adds a matched prefix-versus-clause comparison, per-query provenance, a Q22 regression and independently runnable candidate neural configurations. The verified certificate application mode is opt-in in **Research workspace → Measured pilot → Ask the corpus** when the local server is running.
