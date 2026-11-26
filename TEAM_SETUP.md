@@ -14,7 +14,8 @@ python3.12 -m venv .venv-core
 core="$PWD/.venv-core/bin/python"
 "$core" -m pip install -r research/evidence_v2/requirements-core.txt
 "$core" -m research.evidence_v2.download minilm flan
-"$core" -m unittest research.test_engine research.evidence_v2.test_neural_execution research.evidence_v2.test_pipeline
+"$core" -m unittest discover -s research -p test_engine.py
+"$core" -m unittest research.evidence_v2.test_neural_execution research.evidence_v2.test_pipeline
 ```
 
 The clone contains the frozen normalised corpus, 347 indexed child passages and 40 benchmark questions. The index cache is rebuilt locally. Benchmark labels belong to the evaluator, which scores **after** inference. Pass only question text and retrieved sources into model inference. Keep the benchmark frozen. Raw PDFs are needed for source audit and the visual suite. PDF-only tests skip when the relevant file is absent.
