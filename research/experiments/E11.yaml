@@ -1,0 +1,8 @@
+{
+  "id": "E11",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "retriever": "gemma-page-text",
+  "visual": true
+}

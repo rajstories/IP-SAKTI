@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Database, Download, Search, Check } from 'lucide-react';
 import { browserSearch } from '../lib/pilot';
-import type { Passage, PilotReport, RetrievalRun } from '../lib/pilot';
+import type { Passage, PilotReport, RetrievalRun, VerifiedAnswer } from '../lib/pilot';
 import '../pilot.css';
 
 const names:Record<string,string>={bm25:'BM25',dense:'Dense · MiniLM',hybrid:'Hybrid · RRF'};
@@ -15,6 +15,23 @@ function Answer({run}:{run:RetrievalRun}) {
   return <details className="pilot-answer"><summary>Inspect raw FLAN-T5 answer · unreviewed</summary><p className="pilot-notice">This is actual model output. It can be wrong even when retrieval succeeds. The passages below are retrieved context, not verified citations for its claims.</p><blockquote>{run.answer.text}</blockquote><p className="research-small">{run.answer.inputTokens} input tokens · {run.answer.outputTokens} output tokens · {(run.answer.generationMs/1000).toFixed(2)} s generation</p><details className="pilot-technical"><summary>Exact model input</summary><pre>{run.answer.actualPrompt}</pre></details></details>;
 }
 
+function VerifiedResult({result}:{result:VerifiedAnswer}) {
+  if (result.status !== 'supported') {
+    return <div className="pilot-notice">
+      <strong>{result.status === 'needs_clarification' ? 'Clarification needed' : 'No verified answer'}</strong>
+      {result.conflicts_or_uncertainties.map(reason=><p key={reason}>{reason}</p>)}
+      {result.missing_facts.map(fact=><p key={fact.field}>{fact.question} <a href={fact.source.url} target="_blank" rel="noreferrer">Source page {fact.source.page}</a></p>)}
+    </div>;
+  }
+  return <section className="pilot-notice" aria-label="Verified source-scoped answer">
+    <h4>{result.answer}</h4>
+    {result.claim_evidence.map(citation=><div key={citation.url}>
+      <blockquote>{citation.quoted_span}</blockquote>
+      <a href={citation.url} target="_blank" rel="noreferrer">{citation.section} · PDF page {citation.page} <ArrowUpRight size={14}/></a>
+    </div>)}
+  </section>;
+}
+
 export default function MeasuredPilot(){
   const [report,setReport]=useState<PilotReport|null>(null);
   const [loadError,setLoadError]=useState('');
@@ -26,6 +43,7 @@ export default function MeasuredPilot(){
   const [query,setQuery]=useState('Which form is used to apply for a cultivated medicinal plant certificate of origin under the 2025 amendment?');
   const [liveMethod,setLiveMethod]=useState('browser');
   const [generate,setGenerate]=useState(false);
+  const [evidenceMode,setEvidenceMode]=useState(false);
   const [busy,setBusy]=useState(false);
   const [liveError,setLiveError]=useState('');
   const [result,setResult]=useState<RetrievalRun|null>(null);
@@ -42,7 +60,7 @@ export default function MeasuredPilot(){
         setCorpus(data);const start=performance.now();const passages=browserSearch(query,data);const elapsed=performance.now()-start;
         setResult({query,method:'bm25',passages,answer:null,retrievalMs:elapsed,totalMs:elapsed,corpusHash:report?.corpusHash??''});
       }else{
-        const response=await fetch('/api/research/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,method:liveMethod,generate}),signal:AbortSignal.timeout(120000)});
+        const response=await fetch('/api/research/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,method:liveMethod,generate,evidenceMode}),signal:AbortSignal.timeout(120000)});
         if(!response.ok)throw Error('Local inference is unavailable. Start the research server, or select browser BM25.');
         setResult(await response.json());setReady(true);
       }
@@ -69,6 +87,9 @@ export default function MeasuredPilot(){
       <details className="pilot-limitations"><summary>Method, limitations and reproducibility</summary><ul>{report.limitations.map(l=><li key={l}>{l}</li>)}</ul><p>Run completed: {report.completedAt}<br/>Labels frozen: {report.freeze.frozenAt}<br/>Completed runs: {report.runs.length}. Failed attempts: {report.summary.reduce((n,s)=>n+s.failed,0)}.</p><p>Encoder: {report.embeddingModel}<br/>Generator: {report.generatorModel}</p><p>Benchmark SHA-256: {report.freeze.benchmarkHash}<br/>Corpus SHA-256: {report.corpusHash}</p><pre>{JSON.stringify({config:report.config,models:report.modelLock},null,2)}</pre></details>
     </>}
     {view==='corpus'&&<><p className="pilot-notice">This is a snapshot retrieval corpus, not a consolidated legal database. The 2024 Rules and 2025 amendment are separate documents; the system does not automatically reconcile superseded provisions.</p><div className="pilot-sources">{report.sources.map(s=><article key={s.id}><span className="research-number">{s.includedPages} indexed pages / {s.pdfPages} PDF pages</span><h3>{s.title}</h3><p>{s.issuer}</p><p>{s.versionLabel}</p><p>{s.acquisitionMethod??'Downloaded from official website'}</p>{s.selectionNote&&<p>{s.selectionNote}</p>}<a href={s.localUrl??s.finalUrl} target="_blank" rel="noreferrer">{s.localUrl?'Open uploaded source PDF':'Official source PDF'} <ArrowUpRight size={15}/></a>{s.localUrl&&<p><a href={s.finalUrl} target="_blank" rel="noreferrer">Official reference location</a></p>}<details className="pilot-technical"><summary>Source provenance</summary><p>{s.importedAt?`Imported: ${s.importedAt}`:`Retrieved: ${s.retrievedAt}`}</p>{s.provenanceNote&&<p>{s.provenanceNote}</p>}<p>SHA-256: {s.sha256}</p></details></article>)}</div><h3>Outside this pilot</h3><ul><li>TKDL full records: access-controlled; no search or ingestion claimed.</li><li>InPASS, trade marks, designs and GI records: not collected.</li>{report.excludedSources.map(s=><li key={s.id}>{s.title}: download unavailable during this build; excluded from the index and scores.</li>)}</ul><a href="/research/passages.json" download className="button secondary"><Download size={15}/> Download extracted passages</a></>}
-    {view==='search'&&<><p className="pilot-notice">Search the indexed corpus with your own question. Browser BM25 works without a backend. Dense, hybrid and generation use the local Python server; availability is shown below.</p><form className="pilot-search-form" onSubmit={e=>{e.preventDefault();void search();}}><label htmlFor="pilot-query">Your research question</label><textarea id="pilot-query" value={query} maxLength={1200} minLength={3} required onChange={e=>setQuery(e.target.value)} rows={3}/><div className="pilot-selectors"><label>Retrieval method<select value={liveMethod} onChange={e=>{setLiveMethod(e.target.value);setResult(null);}}><option value="browser">BM25 · in this browser</option><option value="bm25">BM25 · local server</option><option value="dense">Dense MiniLM · local server</option><option value="hybrid">Hybrid RRF · local server</option></select></label><p className="research-small">Local server: {ready?'connected':'not detected; browser search remains available'}</p></div>{liveMethod!=='browser'&&<label className="pilot-generate"><input type="checkbox" checked={generate} onChange={e=>setGenerate(e.target.checked)}/> Also generate an unreviewed answer with FLAN-T5</label>}<button className="button primary" disabled={busy||query.trim().length<3}><Search size={16}/>{busy?'Searching the corpus…':'Search corpus'}</button></form><div role="status" aria-live="polite">{busy&&<p>Running the selected method. The result will appear here when it finishes.</p>}</div>{liveError&&<p role="alert" className="research-error">{liveError}</p>}{result&&<section className="pilot-live-results"><h3>Retrieved for your question</h3><p>{result.query}</p><p className="research-small">{result.passages.length} passages · {result.retrievalMs.toFixed(1)} ms retrieval · {names[result.method]??result.method}. Live searches are not added to the benchmark scores.</p><Answer run={result}/>{result.passages.length?<Evidence passages={result.passages}/>:<p>No lexical match was found. Try a question within the corpus scope.</p>}</section>}</>}
+    {view==='search'&&<><p className="pilot-notice">Search the indexed corpus with your own question. Browser BM25 works without a backend. Dense, hybrid and generation use the local Python server; availability is shown below.</p><form className="pilot-search-form" onSubmit={e=>{e.preventDefault();void search();}}><label htmlFor="pilot-query">Your research question</label><textarea id="pilot-query" value={query} maxLength={1200} minLength={3} required onChange={e=>setQuery(e.target.value)} rows={3}/><div className="pilot-selectors"><label>Retrieval method<select value={liveMethod} onChange={e=>{setLiveMethod(e.target.value);setResult(null);}}><option value="browser">BM25 · in this browser</option><option value="bm25">BM25 · local server</option><option value="dense">Dense MiniLM · local server</option><option value="hybrid">Hybrid RRF · local server</option></select></label><p className="research-small">Local server: {ready?'connected':'not detected; browser search remains available'}</p></div>{liveMethod!=='browser'&&<>
+      <label className="pilot-generate"><input type="checkbox" checked={evidenceMode} onChange={e=>{setEvidenceMode(e.target.checked);setResult(null);}}/> Verify a 2025 certificate application form answer</label>
+      {!evidenceMode&&<label className="pilot-generate"><input type="checkbox" checked={generate} onChange={e=>setGenerate(e.target.checked)}/> Also generate an unreviewed answer with FLAN-T5</label>}
+    </>}<button className="button primary" disabled={busy||query.trim().length<3}><Search size={16}/>{busy?'Searching the corpus…':'Search corpus'}</button></form><div role="status" aria-live="polite">{busy&&<p>Running the selected method. The result will appear here when it finishes.</p>}</div>{liveError&&<p role="alert" className="research-error">{liveError}</p>}{result&&<section className="pilot-live-results"><h3>Retrieved for your question</h3><p>{result.query}</p><p className="research-small">{result.passages.length} passages · {result.retrievalMs.toFixed(1)} ms retrieval · {names[result.method]??result.method}. Live searches are not added to the benchmark scores.</p>{result.verifiedAnswer ? <VerifiedResult result={result.verifiedAnswer}/> : <Answer run={result}/>}{result.passages.length?<Evidence passages={result.passages}/>:<p>No lexical match was found. Try a question within the corpus scope.</p>}</section>}</>}
   </section>;
 }

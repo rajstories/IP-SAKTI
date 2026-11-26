@@ -1,7 +1,13 @@
 export type RetrievalMethod = 'bm25' | 'dense' | 'hybrid';
 export interface Passage { id:string; documentId:string; page:number; text:string; title:string; issuer:string; url:string; documentHash:string; score?:number }
 export interface GeneratedAnswer {text:string; generationMs:number; inputTokens:number; outputTokens:number; contexts:{id:string;text:string}[]; actualPrompt:string; reviewStatus:string}
-export interface RetrievalRun {caseId?:string; query:string; method:string; passages:Passage[]; retrievalMs:number; totalMs:number; answer:GeneratedAnswer|null; corpusHash:string; metrics?:{hit1:number;hit3:number;hit5:number;rr5:number;firstRelevantRank:number|null}}
+export interface VerifiedCitation { source_id:string; document_version:string; page:number; section:string; quoted_span:string; url:string }
+export interface VerifiedAnswer {
+  answer:string; status:'supported'|'partial'|'needs_clarification'|'abstain'|'needs_expert_review';
+  claim_evidence:VerifiedCitation[]; conflicts_or_uncertainties:string[];
+  missing_facts:{field:string;question:string;source:VerifiedCitation}[];
+}
+export interface RetrievalRun {caseId?:string; query:string; method:string; passages:Passage[]; retrievalMs:number; totalMs:number; answer:GeneratedAnswer|null; verifiedAnswer?:VerifiedAnswer; corpusHash:string; metrics?:{hit1:number;hit3:number;hit5:number;rr5:number;firstRelevantRank:number|null}}
 export interface PilotCase {id:string;cohort?:string;query:string;documentId:string;page:number;anchor:string;topic:string;relevantPassageIds:string[]}
 export interface PilotReport {
   kind:string; completedAt:string; corpusHash:string; indexHash:string; embeddingModel:string; generatorModel:string;

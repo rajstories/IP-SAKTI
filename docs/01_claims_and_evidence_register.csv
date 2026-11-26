@@ -1,0 +1,6 @@
+claim,source,command,artifact,revision,state
+Legacy corpus and scores,research/corpus-pages.json,python research/evaluate.py,outputs/baseline/reproduced.json,cbfc448,verified
+Five PDF hashes,research/raw,python -m research.evidence_v2.cli audit,outputs/reports/source_audit.json,working-tree,planned
+Q22 promoted whole clause,research/benchmark.json,python -m research.evidence_v2.cli run,outputs/runs,working-tree,planned
+Modern neural ranking,official linked weights,python -m research.evidence_v2.cli run,outputs/runs,working-tree,planned
+Expert answer correctness,reviewed independent labels,,,working-tree,blocked

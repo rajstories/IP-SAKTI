@@ -1,0 +1,10 @@
+{
+  "id": "E10",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "retriever": "replay",
+  "base": "E09",
+  "packing": "whole",
+  "generator": "qwen35"
+}

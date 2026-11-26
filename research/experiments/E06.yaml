@@ -1,0 +1,8 @@
+{
+  "id": "E06",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "retriever": "bge",
+  "sparse": true
+}

@@ -1,7 +1,19 @@
 """Loopback-only inference API. No remote calls; no access to local files via HTTP."""
 import json
+import sys
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from engine import Engine
+if not __package__:
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from research.engine import Engine
+from research.evidence_v2.live import EvidenceCorpus, ask
+
+
+@lru_cache(maxsize=1)
+def evidence_corpus(runtime):
+    return EvidenceCorpus(runtime.docs, runtime.tokenizer, runtime.passages)
 
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data):
@@ -26,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
             query=data.get('query');method=data.get('method')
             if not isinstance(query,str) or not 3<=len(query.strip())<=1200: return self.send(400,{'error':'Enter a question of 3–1200 characters'})
             if method not in ['bm25','dense','hybrid']: return self.send(400,{'error':'Unknown retrieval method'})
+            if data.get('evidenceMode') is True:
+                return self.send(200, ask(engine, evidence_corpus(engine), query.strip(), method, data.get('facts')))
             return self.send(200,engine.query(query.strip(),method,generate=data.get('generate') is True))
         except (ValueError,TypeError,json.JSONDecodeError): self.send(400,{'error':'Invalid JSON request'})
         except Exception as e:

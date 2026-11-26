@@ -1,0 +1,10 @@
+{
+  "id": "E08F",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "retriever": "replay",
+  "base": "E08",
+  "packing": "prefix",
+  "generator": "flan"
+}

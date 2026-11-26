@@ -1,0 +1,8 @@
+{
+  "id": "E08",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "retriever": "reranker",
+  "base": "E07"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "E14",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "blocked": "No reviewed complete/incomplete case pairs"
+}

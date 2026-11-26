@@ -1,0 +1,8 @@
+# Candidate environment; do not install over the frozen baseline environment.
+transformers==5.24.1
+torch==2.12.1
+torchvision==0.27.1
+pillow==12.2.0
+pypdf==6.16.2
+pypdfium2==5.15.2
+numpy==2.4.6

@@ -1,0 +1,7 @@
+{
+  "id": "E13",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "blocked": "No independently reviewed cross-document challenge set"
+}

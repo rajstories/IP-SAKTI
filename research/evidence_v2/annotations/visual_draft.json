@@ -1,0 +1,8 @@
+{
+  "review_status": "draft",
+  "purpose": "Candidate source pages for independent visual/layout relevance review. These items are excluded from measured visual quality.",
+  "cases": [
+    {"id":"V01","query":"Which page shows the table of applicant particulars for the 2025 certificate of origin application form?","page_id":"bd-amendment-2025:p4","review_status":"draft","reviewer_id":null},
+    {"id":"V02","query":"Which page contains the certificate of origin template with columns for the cultivated medicinal plant information?","page_id":"bd-amendment-2025:p5","review_status":"draft","reviewer_id":null}
+  ]
+}

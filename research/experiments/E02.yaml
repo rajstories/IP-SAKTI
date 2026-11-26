@@ -1,0 +1,9 @@
+{
+  "id": "E02",
+  "dataset": "legacy-frozen",
+  "seed": 0,
+  "candidate_k": 20,
+  "retriever": "hybrid",
+  "packing": "prefix",
+  "generator": "flan"
+}
